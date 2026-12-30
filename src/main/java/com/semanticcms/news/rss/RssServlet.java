@@ -58,6 +58,7 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.MalformedURLException;
@@ -164,6 +165,7 @@ public class RssServlet extends HttpServlet {
     }
     // Try to find the page, jspx, then jsp, then direct URL without extension
     String pagePath = null;
+    boolean resourceFound = false;
     for (String extension : RssUtils.getResourceExtensions()) {
       pagePath = basePath + extension;
       try {
@@ -171,6 +173,7 @@ public class RssServlet extends HttpServlet {
             !RssUtils.isProtectedExtension(pagePath)
                 && ServletContextCache.getResource(servletContext, pagePath) != null
         ) {
+          resourceFound = true;
           break;
         }
       } catch (MalformedURLException e) {
@@ -193,14 +196,23 @@ public class RssServlet extends HttpServlet {
           pagePath.substring(book.getPathPrefix().length())
       );
     }
-    // Capture the page
-    return CapturePage.capturePage(
-        servletContext,
-        req,
-        resp,
-        pageRef,
-        CaptureLevel.META
-    );
+    // A direct URL may be served dynamically even when no resource was found.
+    try {
+      return CapturePage.capturePage(
+          servletContext,
+          req,
+          resp,
+          pageRef,
+          CaptureLevel.META
+      );
+    } catch (FileNotFoundException e) {
+      if (resourceFound) {
+        // A known page may have failed to load one of its own resources.
+        throw e;
+      }
+      // The default servlet throws when asked to include a missing page.
+      return null;
+    }
   }
 
   /**
